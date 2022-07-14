@@ -7,11 +7,12 @@ import matplotlib.pyplot as plt
 import json
 
 
-def draw_graph(graph: nx.Graph):
+def render_graph(graph: nx.Graph, width=500, height=500):
     node_colors = []
     for node in graph.nodes():
         node_colors.append(color_mappings_normalized[graph.nodes[node]["tile"]])
 
+    dpi = 100
     pos = nx.nx_pydot.graphviz_layout(graph, prog="dot")
     pos = {int(key): value for key, value in pos.items()}
 
@@ -22,23 +23,26 @@ def draw_graph(graph: nx.Graph):
         edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == "OR"
     ]
 
-    fig = plt.figure(figsize=(5, 5))
+    fig = plt.figure(figsize=(width//dpi, height//dpi), dpi=dpi)
 
-    nx.draw_networkx_nodes(graph, pos=pos, node_color=node_colors, edgecolors="black")
+    nx.draw_networkx_nodes(graph, pos=pos, node_color=node_colors, edgecolors="black", node_size=100)
     nx.draw_networkx_edges(
         graph, edgelist=and_edges, pos=pos, edge_color="black", style="dashed"
     )
     nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color="black")
-    nx.draw_networkx_labels(graph, pos=pos, font_size=8)
+    #nx.draw_networkx_labels(graph, pos=pos, font_size=8)
 
     plt.tight_layout()
-    plt.show()
+    #plt.show()
 
     fig.canvas.draw()
 
     data = fig.canvas.tostring_rgb()
     return data
 
+def show_graph(graph: nx.Graph):
+    render_graph(graph)
+    plt.show()
 
 def get_surrounding_tiles(game_board, tile_x, tile_y):
 
@@ -135,9 +139,12 @@ def generate_digraph_alt(game_board, mappings, door_logic):
 
     digraph = nx.DiGraph()
 
-    entrypoint = list((n for n, d in graph.nodes(data=True) if d["tile"] == ATTACKER))[
-        0
-    ]
+    entrypoints = list((n for n, d in graph.nodes(data=True) if d["tile"] == ATTACKER))
+    
+    if len(entrypoints) == 0:
+        return digraph
+    else:
+        entrypoint = entrypoints[0]
 
     for n in graph.nodes():
         digraph.add_node(n, **graph.nodes[n])
@@ -185,10 +192,10 @@ def connect_keys_and_doors(graph, mappings, logic):
     return graph
 
 
-def add_intermediary_steps(digraph: nx.DiGraph):
+def add_intermediary_steps(digraph: nx.DiGraph, node_index: int):
     doors = [n for n, d in digraph.nodes(data=True) if d["tile"] == DOOR]
 
-    intermediary_steps = len(digraph.nodes)
+    intermediary_steps = node_index
     for door in doors:
 
         predecessor_steps = [
@@ -198,29 +205,31 @@ def add_intermediary_steps(digraph: nx.DiGraph):
             s for s in digraph.predecessors(door) if digraph.nodes[s]["tile"] == KEY
         ]
 
-        #if len(predecessor_steps) == 0:
-        digraph.add_node(intermediary_steps, tile=DOOR_REACH)  # Reached door
+        if len(predecessor_steps) > 0:
+            digraph.add_node(intermediary_steps, tile=DOOR_REACH)  # Reached door
+            digraph.add_edge(intermediary_steps, door, edge_type="AND")
 
-        for parent in predecessor_steps:
-            digraph.remove_edge(parent, door)
-            digraph.add_edge(parent, intermediary_steps, edge_type="OR")
+        for tile in predecessor_steps:
+            digraph.remove_edge(tile, door)
+            assert tile in digraph.nodes and intermediary_steps in digraph.nodes
+            digraph.add_edge(tile, intermediary_steps, edge_type="OR")
 
-        digraph.add_edge(intermediary_steps, door, edge_type="AND")
         intermediary_steps += 1
         
         #  Keys
-        # if len(predecessor_keys) > 0:
-        digraph.add_node(intermediary_steps, tile=KEY_GET)  # Has key(s)
+        if len(predecessor_keys) > 0:
+            digraph.add_node(intermediary_steps, tile=KEY_GET)  # Has key(s)
+            digraph.add_edge(intermediary_steps, door, edge_type="AND")
 
         for key in predecessor_keys:
             edge_type = digraph.edges[key, door]["edge_type"]
             digraph.remove_edge(key, door)
+            assert key in digraph.nodes and intermediary_steps in digraph.nodes
             digraph.add_edge(key, intermediary_steps, edge_type=edge_type)
 
-        digraph.add_edge(intermediary_steps, door, edge_type="AND")
         intermediary_steps += 1
 
-    return digraph
+    return digraph, intermediary_steps
 
 
 def num_floor_children(graph, node):
@@ -241,7 +250,7 @@ def has_a_floor_as_parent(digraph: nx.DiGraph, node: int):
 def is_squashed(digraph: nx.DiGraph, node: int):
     return num_floor_children(digraph, node) == 0 and num_floor_parents(digraph, node) == 0
 
-def squash_floors(digraph: nx.DiGraph):
+def squash_floors(digraph: nx.DiGraph, node_index: int):
     floors = [n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR]
 
     starting_points = {n for n in floors if num_floor_parents(digraph, n) == 0}
@@ -270,13 +279,14 @@ def squash_floors(digraph: nx.DiGraph):
 
         clusters.append(cluster)
 
-    new_step = len(digraph.nodes)
+    new_step = node_index
     for cluster in clusters:
         cluster_end_points = end_points.intersection(cluster)
         cluster_starting_points = starting_points.intersection(cluster)
         children = [[child for child in digraph.successors(end_point)] for end_point in cluster_end_points]
         parents = [[parent for parent in digraph.predecessors(start_point)] for start_point in cluster_starting_points]
 
+        assert new_step not in digraph.nodes
         digraph.add_node(new_step, tile=FLOOR)
         for child in chain(*children):
                 digraph.add_edge(new_step, child, edge_type="OR")
@@ -292,6 +302,13 @@ def squash_floors(digraph: nx.DiGraph):
 
     return digraph
 
+
+def generate_graph_from(game_board, key_door_mapping, door_logic):
+    digraph = generate_digraph_alt(game_board, key_door_mapping, door_logic)
+    digraph = connect_keys_and_doors(digraph, key_door_mapping, door_logic)
+    digraph, index = add_intermediary_steps(digraph, len(digraph))
+    digraph = squash_floors(digraph, index)
+    return digraph
 
 def main():
     with open("game_board.txt") as f:
@@ -314,9 +331,9 @@ def main():
 
     digraph = generate_digraph_alt(game_board, key_door_mapping, door_logic)
     digraph = connect_keys_and_doors(digraph, key_door_mapping, door_logic)
-    digraph = add_intermediary_steps(digraph)
+    digraph, index = add_intermediary_steps(digraph, len(digraph))
     draw_graph(digraph)
-    digraph = squash_floors(digraph)
+    digraph = squash_floors(digraph, index)
 
     draw_graph(digraph)
 
