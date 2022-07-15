@@ -6,6 +6,7 @@ from utils import load_from_string
 import matplotlib.pyplot as plt
 import json
 
+DEBUG = True
 
 def render_graph(graph: nx.Graph, width=500, height=500):
     node_colors = []
@@ -32,7 +33,8 @@ def render_graph(graph: nx.Graph, width=500, height=500):
         graph, edgelist=and_edges, pos=pos, edge_color="black", style="dashed"
     )
     nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color="black")
-    # nx.draw_networkx_labels(graph, pos=pos, font_size=8)
+    if DEBUG:
+        nx.draw_networkx_labels(graph, pos=pos, font_size=8)
 
     plt.axis("off")
     plt.tight_layout()
@@ -105,40 +107,7 @@ def generate_graph(game_board):
 
     return second_graph
 
-
 def generate_digraph(game_board, mappings, door_logic):
-    graph = generate_graph(game_board)
-    graph = connect_keys_and_doors(graph, mappings, door_logic)
-
-    digraph = nx.DiGraph()
-
-    entrypoint = list((n for n, d in graph.nodes(data=True) if d["tile"] == ATTACKER))[
-        0
-    ]
-
-    for n in graph.nodes():
-        digraph.add_node(n, **graph.nodes[n])
-
-    discovered_nodes = set([entrypoint])
-    targets = deque([entrypoint])
-
-    while len(targets) > 0:
-        child = targets.pop()
-
-        neighbors = set(list(graph.neighbors(child)))
-
-        new_neighbors = neighbors - discovered_nodes
-
-        discovered_nodes |= new_neighbors
-
-        for n in new_neighbors:
-            targets.appendleft(n)
-            digraph.add_edge(child, n, edge_type=graph.edges[child, n]["and_edge"])
-
-    return digraph
-
-
-def generate_digraph_alt(game_board, mappings, door_logic):
     graph = generate_graph(game_board)
     # graph = connect_keys_and_doors(graph, mappings, door_logic)
 
@@ -323,10 +292,10 @@ def squash_floors(digraph: nx.DiGraph, node_index: int):
 
 
 def generate_graph_from(game_board, key_door_mapping, door_logic):
-    digraph = generate_digraph_alt(game_board, key_door_mapping, door_logic)
+    digraph = generate_digraph(game_board, key_door_mapping, door_logic)
     digraph = connect_keys_and_doors(digraph, key_door_mapping, door_logic)
     digraph, index = add_intermediary_steps(digraph, len(digraph))
-    # digraph = squash_floors(digraph, index)
+    digraph = squash_floors(digraph, index)
     return digraph
 
 
@@ -347,15 +316,15 @@ def main():
 
     graph = generate_graph(game_board)
     # graph = connect_keys_and_doors(graph, key_door_mapping, door_logic)
-    draw_graph(graph)
+    show_graph(graph)
 
-    digraph = generate_digraph_alt(game_board, key_door_mapping, door_logic)
+    digraph = generate_digraph(game_board, key_door_mapping, door_logic)
     digraph = connect_keys_and_doors(digraph, key_door_mapping, door_logic)
     digraph, index = add_intermediary_steps(digraph, len(digraph))
-    draw_graph(digraph)
+    show_graph(digraph)
     digraph = squash_floors(digraph, index)
 
-    draw_graph(digraph)
+    show_graph(digraph)
 
     # img = pygame.image.fromstring(draw_graph(digraph), [500, 500], "RGB")
     pass
