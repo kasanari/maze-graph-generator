@@ -7,14 +7,11 @@ import pygame.font
 from pygame_gui.elements import (
     UIHorizontalSlider,
     UIDropDownMenu,
-    UILabel,
-    UIPanel,
-    UISelectionList,
 )
 from constants import *
-from game_logic import Tile
+from game_logic import NumberTile, Tile
 from utils import render_for_saving, render_to_string
-from itertools import product
+from itertools import chain, product
 from typing import Dict, List, Set, Tuple
 import json
 from generate_graph import generate_graph_from, render_graph
@@ -85,11 +82,70 @@ def remove_door(door, key_door_mappings):
 
 def generate_sprite_group(game_board, tilesize):
     tiles = (
-        Tile(row * tilesize, col * tilesize, game_board[row][col])
-        for row, col in product(range(game_board.shape[0]), range(game_board.shape[1]))
+        Tile(col * tilesize, row * tilesize, game_board[row][col])
+        for row, col in product(range(game_board.shape[1]), range(game_board.shape[0]))
     )
-    sprite_group = pygame.sprite.Group(tiles)
+    sprite_group = pygame.sprite.OrderedUpdates(tiles)
     return sprite_group
+
+
+def generate_key_door_sprites(keys, doors, key_door_mapping, tilesize):
+    
+    def tile_type(k, d):
+        return KEY if key_door_connected(k, d, key_door_mapping) else FLOOR
+
+    tiles = (
+        Tile(col * tilesize, row * tilesize, tile_type(key, door))
+        for (row, door), (col, key) in product(enumerate(doors), enumerate(keys))
+    )
+
+    sprite_group = pygame.sprite.OrderedUpdates(tiles)
+    return sprite_group
+
+
+def generate_game_axis_sprites(game_board, tilesize, font):
+
+    offset = tilesize
+    y_axis = (
+        NumberTile(0, row * tilesize + offset, row, font)
+        for row in range(game_board.shape[1])
+    )
+
+    x_axis = (
+        NumberTile(col * tilesize + offset, 0, col, font)
+        for col in range(game_board.shape[0])
+    )
+
+    sprite_group = pygame.sprite.OrderedUpdates(chain(x_axis, y_axis))
+
+    return sprite_group
+
+def generate_key_door_axis(keys, doors, tilesize, font):
+    offset = tilesize
+    y_axis = (
+        NumberTile(offset, row * tilesize + offset, door, font)
+        for row, door in enumerate(doors)
+    )
+
+    x_axis = (
+        NumberTile(col * tilesize + offset*2, 0, key, font)
+        for col, key in enumerate(keys)
+    )
+
+    sprite_group = pygame.sprite.OrderedUpdates(chain(x_axis, y_axis))
+
+    return sprite_group
+
+def generate_and_or_sprites(door_logic, tilesize, font):
+    offset = tilesize
+    tiles = (
+        NumberTile(0, i * tilesize + offset, "ALL" if and_step else "ANY", font)
+        for i, and_step in enumerate(door_logic.values())
+    )
+
+    sprite_group = pygame.sprite.OrderedUpdates(tiles)
+    return sprite_group
+
 
 
 def main():
@@ -117,6 +173,10 @@ def main():
     door_logic = {}
 
     clock = pygame.time.Clock()
+    
+    # Text
+    font = pygame.font.SysFont("fira code", tilesize // 2)
+    smallfont = pygame.font.SysFont("monospace", tilesize // 4)
 
     game_board = np.ones((game_size, game_size), dtype=int) * WALL
     ttc_params = np.random.randint(0, game_size, game_size)
@@ -132,21 +192,20 @@ def main():
     layout_x = 0
     layout_y = 0
 
-    # size_label = UILabel(
-    #     relative_rect=pygame.Rect(
-    #         (0, tilesize * (max_size + 2)), (tilesize * 2, tilesize)
-    #     ),
-    #     text=f"{game_size}x{game_size}",
-    #     manager=manager,
-    #     container=ui_panel,
-    # )
+    game_sprites = generate_sprite_group(game_board, tilesize)
+    key_door_sprites = generate_key_door_sprites(
+        keys, doors, key_door_mapping, tilesize
+    )
+    game_axis_sprites = generate_game_axis_sprites(game_board, tilesize, font)
+    and_or_sprites = generate_and_or_sprites(door_logic, tilesize, font)
+    key_door_axis = generate_key_door_axis(keys, doors, tilesize, smallfont)
 
     size_slider = UIHorizontalSlider(
         relative_rect=pygame.Rect(
             (tilesize, 0.5 * tilesize), (max_size * tilesize * 0.5, tilesize)
         ),
         start_value=game_size,
-        value_range=(2, 10),
+        value_range=(1, 10),
         manager=manager,
         click_increment=1,
         anchors={
@@ -208,10 +267,6 @@ def main():
     background = pygame.Surface((window_width, window_height))
     background.fill(pygame.Color("#808080"))
 
-    # Text
-    font = pygame.font.SysFont("monospace", tilesize // 2)
-    smallfont = pygame.font.SysFont("monospace", tilesize // 4)
-
     graph_height = 500
     graph_width = 500
     graph = pygame.Surface((graph_width, graph_height))
@@ -230,36 +285,17 @@ def main():
         )
         axis_surface.fill(pygame.Color("#808080"))
 
-        for col in range(0, game_size):
-            number = font.render(str(col), True, pygame.Color("black"))
-            axis_surface.blit(number, (col * tilesize + tilesize, 0))
-
-        for row in range(0, game_size):
-            number = font.render(str(row), True, pygame.Color("black"))
-            axis_surface.blit(number, (0, row * tilesize + tilesize))
-
+        game_axis_sprites.draw(axis_surface)
         screen.blit(axis_surface, (0, layout_y))
 
         time_delta = clock.tick(60) / 1000.0
 
         game_surface = pygame.Surface((game_size * tilesize, game_size * tilesize))
 
-        for row in range(game_size):
-            for column in range(game_size):
-                tile_type = game_board[row][column]
-                color = color_mappings[tile_type]
-                pygame.draw.rect(
-                    game_surface,
-                    color,
-                    (
-                        column * tilesize,
-                        row * tilesize,
-                        tilesize,
-                        tilesize,
-                    ),
-                )
+        game_sprites.draw(game_surface)
 
         layout_y += tilesize
+        
         game_rect = screen.blit(game_surface, (tilesize, layout_y))
 
         layout_y += game_rect.height
@@ -267,57 +303,18 @@ def main():
         key_door_surface = pygame.Surface(
             ((len(keys) + 2) * (tilesize), (len(doors) + 1) * (tilesize))
         )
-        key_door_surface.fill(pygame.Color("#808088"))
+        key_door_surface.fill(pygame.Color("#808080"))
 
         key_door_matrix = pygame.Surface((len(keys) * tilesize, len(doors) * tilesize))
 
-        for i, key in enumerate(keys):
-            keyname = smallfont.render(str(key), True, pygame.Color("white"))
-            key_door_surface.blit(keyname, (tilesize * (i + 2), tilesize // 2))
+        if keys and doors:
+            key_door_axis.draw(key_door_surface)
+            and_or_sprites.draw(key_door_surface)
 
-        for i, door in enumerate(doors):
-            keyname = smallfont.render(str(door), True, pygame.Color("white"))
-            key_door_surface.blit(
-                keyname, (tilesize, (tilesize * (i + 1)) + tilesize // 4)
-            )
-
-        for i, (door, is_and) in enumerate(door_logic.items()):
-            if is_and:
-                keyname = smallfont.render("AND", True, pygame.Color("white"))
-            else:
-                keyname = smallfont.render("OR", True, pygame.Color("white"))
-            key_door_surface.blit(
-                keyname, (tilesize // 2, tilesize * (i + 1) + tilesize // 4)
-            )
-
-        for (row, door), (col, key) in product(enumerate(doors), enumerate(keys)):
-            if key_door_connected(key, door, key_door_mapping):
-                pygame.draw.rect(
-                    key_door_matrix,
-                    pygame.Color("green"),
-                    (
-                        col * tilesize,
-                        row * tilesize,
-                        tilesize,
-                        tilesize,
-                    ),
-                )
-            else:
-                pygame.draw.rect(
-                    key_door_matrix,
-                    pygame.Color("red"),
-                    (
-                        col * tilesize,
-                        row * tilesize,
-                        tilesize,
-                        tilesize,
-                    ),
-                )
-
-        key_door_matrix_rect = key_door_surface.blit(
-            key_door_matrix, (tilesize * 2, tilesize)
-        )
-        key_door_rect = screen.blit(key_door_surface, (tilesize, layout_y))
+        if keys and doors:
+            key_door_sprites.draw(key_door_matrix)
+        key_door_matrix_rect = key_door_surface.blit(key_door_matrix, (tilesize * 2, tilesize))
+        key_door_rect = screen.blit(key_door_surface, (0, layout_y))
 
         if draw_graph:
             screen.blit(graph, (window_width - graph_width, toolbar_height))
@@ -338,6 +335,7 @@ def main():
                     row = relative_pos.y // tilesize
                     print(f"Clicked tile {(row, column)}")
                     tile_type = game_board[row][column]
+
                     if event.button == 1:
                         game_board[row][column] = selected_tile
                     if event.button == 3:
@@ -363,6 +361,10 @@ def main():
 
                     keys = new_keys
                     doors = new_doors
+                    game_sprites = generate_sprite_group(game_board, tilesize)
+                    key_door_sprites = generate_key_door_sprites(keys, doors, key_door_mapping, tilesize)
+                    and_or_sprites = generate_and_or_sprites(door_logic, tilesize, font)
+                    key_door_axis = generate_key_door_axis(keys, doors, tilesize, smallfont)
 
                 if key_door_rect.contains(click_position):
                     relative_pos = click_position.move(
@@ -388,6 +390,9 @@ def main():
                                 key_door_mapping.remove((key, door))
                             else:
                                 key_door_mapping.add((key, door))
+                    key_door_sprites = generate_key_door_sprites(keys, doors, key_door_mapping, tilesize)
+                    and_or_sprites = generate_and_or_sprites(door_logic, tilesize, font)
+                    key_door_axis = generate_key_door_axis(keys, doors, tilesize, smallfont)
 
             if event.type == pygame_gui.UI_BUTTON_PRESSED:
                 if event.ui_element == save_button:
@@ -423,14 +428,23 @@ def main():
                 if event.ui_element == size_slider:
                     new_game_size = size_slider.get_current_value()
                     if new_game_size != game_size:
+                        new_game_board = np.ones((new_game_size, new_game_size), dtype=int)
+                        if new_game_size > game_size:
+                            for row, col in product(range(game_size), range(game_size)):
+                                new_game_board[row][col] = game_board[row][col]
+                        else:
+                            for row, col in product(range(new_game_size), range(new_game_size)):
+                                new_game_board[row][col] = game_board[row][col]
                         game_size = new_game_size
-                        game_board = np.ones((game_size, game_size), dtype=int)
+                        game_board = new_game_board
                         ttc_params = np.random.randint(0, game_size, game_size)
                         key_door_mapping = set()
                         keys = get_all_keys(game_board)
                         doors = get_all_doors(game_board)
                         door_logic = {door: False for door in doors}
                         draw_graph = False
+                        game_axis_sprites = generate_game_axis_sprites(game_board, tilesize, font)
+                        game_sprites = generate_sprite_group(game_board, tilesize)
                         # size_label.set_text(f"{game_size}x{game_size}")
 
             if event.type == pygame_gui.UI_DROP_DOWN_MENU_CHANGED:

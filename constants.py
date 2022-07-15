@@ -1,3 +1,6 @@
+from pathlib import Path
+
+
 FLOOR = 0
 WALL = 1
 ATTACKER = 2
@@ -8,6 +11,8 @@ FLAG = 5
 KEY_GET = 6
 DOOR_REACH = 7
 
+DEFENSE = 8
+
 object_strings = {
 	FLOOR: "floor",
 	WALL: "wall",
@@ -15,6 +20,7 @@ object_strings = {
 	DOOR: "door",
 	KEY: "key",
 	FLAG: "flag",
+	DEFENSE: "defense",
 }
 
 tile_string2int = {value:key for key, value in object_strings.items()}
@@ -26,7 +32,22 @@ ascii_mappings = {
 	DOOR: "D",
 	KEY: "K",
 	FLAG: "F",
+	DEFENSE: "X",
 }
+
+sprite_dir = Path("sprites")
+
+sprite_mappings = {
+	FLOOR: "pebble_brown0.png",
+	WALL: "stone_gray0.png",
+	ATTACKER: "human.png",
+	DOOR: "dngn_closed_door.png",
+	KEY: "key.png",
+	FLAG: "gold_pile.png",
+	DEFENSE: "dngn_open_door.png",
+}
+
+sprite_mappings = { key:sprite_dir / value for key, value in sprite_mappings.items() }
 
 color_mappings = {
 	FLOOR: (255, 255, 255),
@@ -37,6 +58,7 @@ color_mappings = {
 	FLAG: (0, 255, 0),
 	KEY_GET : (255, 255, 102),
 	DOOR_REACH : (196, 164, 132),
+	DEFENSE : (128, 0, 128),
 }
 
 color_mappings_normalized = {
