@@ -1,0 +1,14 @@
+[MASTER]
+max-line-length=120
+variable-naming-style=any
+generated-members=
+			numpy.*,
+			torch.*,
+			wandb.*
+			pylint.*
+
+[MESSAGES CONTROL]
+disable=design,
+		missing-module-docstring,
+		missing-class-docstring,
+		missing-function-docstring,

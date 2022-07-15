@@ -1,0 +1,5 @@
+graphics
+.vscode
+__pycache__
+*.txt
+crawl-tiles
