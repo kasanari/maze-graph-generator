@@ -23,26 +23,31 @@ def render_graph(graph: nx.Graph, width=500, height=500):
         edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == "OR"
     ]
 
-    fig = plt.figure(figsize=(width//dpi, height//dpi), dpi=dpi)
+    fig = plt.figure(figsize=(width // dpi, height // dpi), dpi=dpi)
 
-    nx.draw_networkx_nodes(graph, pos=pos, node_color=node_colors, edgecolors="black", node_size=100)
+    nx.draw_networkx_nodes(
+        graph, pos=pos, node_color=node_colors, edgecolors="black", node_size=100
+    )
     nx.draw_networkx_edges(
         graph, edgelist=and_edges, pos=pos, edge_color="black", style="dashed"
     )
     nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color="black")
-    #nx.draw_networkx_labels(graph, pos=pos, font_size=8)
+    # nx.draw_networkx_labels(graph, pos=pos, font_size=8)
 
+    plt.axis("off")
     plt.tight_layout()
-    #plt.show()
+    # plt.show()
 
     fig.canvas.draw()
 
     data = fig.canvas.tostring_rgb()
     return data
 
+
 def show_graph(graph: nx.Graph):
     render_graph(graph)
     plt.show()
+
 
 def get_surrounding_tiles(game_board, tile_x, tile_y):
 
@@ -140,7 +145,7 @@ def generate_digraph_alt(game_board, mappings, door_logic):
     digraph = nx.DiGraph()
 
     entrypoints = list((n for n, d in graph.nodes(data=True) if d["tile"] == ATTACKER))
-    
+
     if len(entrypoints) == 0:
         return digraph
     else:
@@ -215,7 +220,7 @@ def add_intermediary_steps(digraph: nx.DiGraph, node_index: int):
             digraph.add_edge(tile, intermediary_steps, edge_type="OR")
 
         intermediary_steps += 1
-        
+
         #  Keys
         if len(predecessor_keys) > 0:
             digraph.add_node(intermediary_steps, tile=KEY_GET)  # Has key(s)
@@ -235,20 +240,28 @@ def add_intermediary_steps(digraph: nx.DiGraph, node_index: int):
 def num_floor_children(graph, node):
     return len([n for n in graph.successors(node) if graph.nodes[n]["tile"] == FLOOR])
 
+
 def num_floor_parents(graph, node):
     return len([n for n in graph.predecessors(node) if graph.nodes[n]["tile"] == FLOOR])
+
 
 def num_non_floor_children(graph, node):
     return len([n for n in graph.successors(node) if graph.nodes[n]["tile"] != FLOOR])
 
+
 def has_only_floors_as_children(digraph: nx.DiGraph, node: int):
     return num_floor_children(digraph, node) == digraph.out_degree(node)
+
 
 def has_a_floor_as_parent(digraph: nx.DiGraph, node: int):
     return num_floor_parents(digraph, node) > 0
 
+
 def is_squashed(digraph: nx.DiGraph, node: int):
-    return num_floor_children(digraph, node) == 0 and num_floor_parents(digraph, node) == 0
+    return (
+        num_floor_children(digraph, node) == 0 and num_floor_parents(digraph, node) == 0
+    )
+
 
 def squash_floors(digraph: nx.DiGraph, node_index: int):
     floors = [n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR]
@@ -259,7 +272,7 @@ def squash_floors(digraph: nx.DiGraph, node_index: int):
     # filter out floors that are already squashed
     end_points = {n for n in end_points if not is_squashed(digraph, n)}
     starting_points = {n for n in starting_points if not is_squashed(digraph, n)}
-    
+
     visited_nodes = set()
     clusters = []
 
@@ -283,15 +296,21 @@ def squash_floors(digraph: nx.DiGraph, node_index: int):
     for cluster in clusters:
         cluster_end_points = end_points.intersection(cluster)
         cluster_starting_points = starting_points.intersection(cluster)
-        children = [[child for child in digraph.successors(end_point)] for end_point in cluster_end_points]
-        parents = [[parent for parent in digraph.predecessors(start_point)] for start_point in cluster_starting_points]
+        children = [
+            [child for child in digraph.successors(end_point)]
+            for end_point in cluster_end_points
+        ]
+        parents = [
+            [parent for parent in digraph.predecessors(start_point)]
+            for start_point in cluster_starting_points
+        ]
 
         assert new_step not in digraph.nodes
         digraph.add_node(new_step, tile=FLOOR)
         for child in chain(*children):
-                digraph.add_edge(new_step, child, edge_type="OR")
+            digraph.add_edge(new_step, child, edge_type="OR")
         for parent in chain(*parents):
-                digraph.add_edge(parent, new_step, edge_type="AND")
+            digraph.add_edge(parent, new_step, edge_type="AND")
 
         for node in cluster:
             digraph.remove_node(node)
@@ -307,8 +326,9 @@ def generate_graph_from(game_board, key_door_mapping, door_logic):
     digraph = generate_digraph_alt(game_board, key_door_mapping, door_logic)
     digraph = connect_keys_and_doors(digraph, key_door_mapping, door_logic)
     digraph, index = add_intermediary_steps(digraph, len(digraph))
-    digraph = squash_floors(digraph, index)
+    # digraph = squash_floors(digraph, index)
     return digraph
+
 
 def main():
     with open("game_board.txt") as f:
