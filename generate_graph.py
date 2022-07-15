@@ -228,16 +228,28 @@ def has_a_floor_as_parent(digraph: nx.DiGraph, node: int):
 
 def is_squashed(digraph: nx.DiGraph, node: int):
     return (
-        num_floor_children(digraph, node) == 0 and num_floor_parents(digraph, node) == 0
+        is_endpoint(digraph, node) and is_startpoint(digraph, node)
     )
 
+def is_endpoint(digraph: nx.DiGraph, node: int):
+    """A node is a endpoint if one of the following conditions are true:
+        1. It has no children
+        2. It has a child that is not a floor
+        3. It has multiple children that are floors
+    """
+    return digraph.out_degree(node) == 0 or num_non_floor_children(digraph, node) > 0 or num_floor_children(digraph, node) > 1
+
+def is_startpoint(digraph: nx.DiGraph, node: int):
+    """A node is a startpoint if it has no floors as parents, or the parent is an end point."""
+    return num_floor_parents(digraph, node) == 0 or any(is_endpoint(digraph, n) for n in digraph.predecessors(node))
 
 def squash_floors(digraph: nx.DiGraph, node_index: int):
-    floors = [n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR]
+    
+    floors = {n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR}
 
-    starting_points = {n for n in floors if num_floor_parents(digraph, n) == 0}
-    end_points = {n for n in floors if num_non_floor_children(digraph, n) != 0}
-
+    end_points = {n for n in floors if is_endpoint(digraph, n)}
+    starting_points = {n for n in floors if is_startpoint(digraph, n)}
+    
     # filter out floors that are already squashed
     end_points = {n for n in end_points if not is_squashed(digraph, n)}
     starting_points = {n for n in starting_points if not is_squashed(digraph, n)}
@@ -275,11 +287,13 @@ def squash_floors(digraph: nx.DiGraph, node_index: int):
         ]
 
         assert new_step not in digraph.nodes
+        
         digraph.add_node(new_step, tile=FLOOR)
+        
         for child in chain(*children):
             digraph.add_edge(new_step, child, edge_type="OR")
         for parent in chain(*parents):
-            digraph.add_edge(parent, new_step, edge_type="AND")
+            digraph.add_edge(parent, new_step, edge_type="OR")
 
         for node in cluster:
             digraph.remove_node(node)
