@@ -3,3 +3,5 @@ graphics
 __pycache__
 *.txt
 crawl-tiles
+*.json
+*.zip
