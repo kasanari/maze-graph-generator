@@ -10,8 +10,10 @@ FLAG = 5
 
 KEY_GET = 6
 DOOR_REACH = 7
-
 DEFENSE = 8
+DEFENSE_ENABLE = 9
+
+DEAD_END = 10
 
 object_strings = {
 	FLOOR: "floor",
@@ -59,6 +61,8 @@ color_mappings = {
 	KEY_GET : (255, 255, 102),
 	DOOR_REACH : (196, 164, 132),
 	DEFENSE : (128, 0, 128),
+	DEFENSE_ENABLE : (203, 195, 227),
+	DEAD_END : (255, 255, 255),
 }
 
 color_mappings_normalized = {

@@ -10,11 +10,12 @@ from pygame_gui.elements import (
 )
 from constants import *
 from game_logic import NumberTile, Tile
-from utils import render_for_saving, render_to_string
+from utils import render_for_saving, render_to_string, load_game_board
 from itertools import chain, product
 from typing import Dict, List, Set, Tuple
 import json
 from generate_graph import generate_graph_from, render_graph
+
 
 # define a main function
 
@@ -231,6 +232,19 @@ def main():
         },
     )
 
+    load_button = pygame_gui.elements.UIButton(
+        relative_rect=button_rect,
+        text="Load",
+        manager=manager,
+        anchors={
+            "left": "left",
+            "right": "right",
+            "top": "top",
+            "bottom": "bottom",
+            "left_target": save_button,
+        },
+    )
+
     graph_button = pygame_gui.elements.UIButton(
         relative_rect=button_rect,
         text="Graph",
@@ -240,7 +254,7 @@ def main():
             "right": "right",
             "top": "top",
             "bottom": "bottom",
-            "left_target": save_button,
+            "left_target": load_button,
         },
     )
 
@@ -411,6 +425,13 @@ def main():
                             },
                             f,
                         )
+                
+                if event.ui_element == load_button:
+                    game_board, key_door_mapping, door_logic = load_game_board()
+                    game_sprites = generate_sprite_group(game_board, tilesize)
+                    key_door_sprites = generate_key_door_sprites(keys, doors, key_door_mapping, tilesize)
+                    and_or_sprites = generate_and_or_sprites(door_logic, tilesize, font)
+                    key_door_axis = generate_key_door_axis(keys, doors, tilesize, smallfont)
 
                 if event.ui_element == graph_button:
                     draw_graph = True
