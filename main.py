@@ -14,7 +14,7 @@ from utils import render_for_saving, render_to_string, load_game_board
 from itertools import chain, product
 from typing import Dict, List, Set, Tuple
 import json
-from generate_graph import generate_graph_from, render_graph
+from generate_graph import generate_graph_from, render_graph, write_graph
 
 
 # define a main function
@@ -438,6 +438,10 @@ def main():
                     digraph = generate_graph_from(
                         game_board, key_door_mapping, door_logic
                     )
+
+                    with open("maze_graph.json", "w", encoding="utf8") as f:
+                        write_graph(digraph, f)
+
                     graph_data = render_graph(
                         digraph, width=graph_width, height=graph_height
                     )
