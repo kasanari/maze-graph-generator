@@ -1,5 +1,8 @@
 from pathlib import Path
 
+AND = "and"
+OR = "or"
+DEFENSE_STEP = "defense"
 
 FLOOR = 0
 WALL = 1

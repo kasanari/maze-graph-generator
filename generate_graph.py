@@ -7,10 +7,10 @@ from utils import load_game_board
 import matplotlib.pyplot as plt
 import json
 
-DEBUG = True
+DEBUG = False
 
 
-def render_graph(graph: nx.Graph, width=500, height=500):
+def render_graph(graph: nx.Graph, width=500, height=500, filename=None):
     node_colors = []
     for node in graph.nodes():
         node_colors.append(color_mappings_normalized[graph.nodes[node]["tile"]])
@@ -20,10 +20,10 @@ def render_graph(graph: nx.Graph, width=500, height=500):
     pos = {int(key): value for key, value in pos.items()}
 
     and_edges = [
-        edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == "AND"
+        edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == AND
     ]
     or_edges = [
-        edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == "OR"
+        edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == OR
     ]
 
     fig = plt.figure(figsize=(width // dpi, height // dpi), dpi=dpi)
@@ -46,6 +46,9 @@ def render_graph(graph: nx.Graph, width=500, height=500):
     plt.axis("off")
     plt.tight_layout()
     # plt.show()
+
+    if filename:
+        plt.savefig(filename, dpi=dpi)
 
     fig.canvas.draw()
 
@@ -90,10 +93,10 @@ def generate_graph(game_board):
             continue
 
         surrounding_tiles = get_surrounding_tiles(game_board, row, col)
-        graph.add_node((row, col), tile=tile, ttc=1)
+        graph.add_node((row, col), tile=tile, ttc=0 if tile in (DOOR,) else 1, step_type=AND if tile == DOOR else OR)
         for neighbour, tile_type in surrounding_tiles:
             if tile_type != WALL:
-                graph.add_edge((row, col), neighbour, edge_type="OR")
+                graph.add_edge((row, col), neighbour, edge_type=OR)
 
     second_graph = nx.Graph()
     for i, (n, d) in enumerate(graph.nodes(data=True)):
@@ -110,7 +113,7 @@ def generate_graph(game_board):
             for n in second_graph.nodes()
             if second_graph.nodes[n]["coordinates"] == e[1]
         ][0]
-        second_graph.add_edge(first_id, second_id, edge_type="OR")
+        second_graph.add_edge(first_id, second_id, edge_type=OR)
 
     # for n in second_graph.nodes():
     #     if second_graph.degree(n) == 1 and second_graph.nodes[n]["tile"] == FLOOR:
@@ -148,7 +151,7 @@ def generate_digraph(game_board, mappings, door_logic):
             for i in range(len(path) - 1):
                 if graph.nodes[path[i]]["tile"] == FLAG:
                     break
-                digraph.add_edge(path[i], path[i + 1], edge_type="OR")
+                digraph.add_edge(path[i], path[i + 1], edge_type=AND if graph.nodes[path[i+1]]["tile"] == DEFENSE else OR)
 
     return digraph
 
@@ -221,7 +224,7 @@ def connect_keys_and_doors(graph, mappings, logic):
         door_node = list(
             (n for n, d in graph.nodes(data=True) if d["coordinates"] == door)
         )[0]
-        graph.add_edge(key_node, door_node, edge_type="AND" if logic[door] else "OR")
+        graph.add_edge(key_node, door_node, edge_type=AND if logic[door] else OR)
 
     return graph
 
@@ -230,30 +233,33 @@ def add_intermediary_door_steps(digraph: nx.DiGraph, node_index: int):
     doors = [n for n, d in digraph.nodes(data=True) if d["tile"] == DOOR]
 
     intermediary_steps = node_index
+    door_id = 0
+
     for door in doors:
 
         predecessor_steps = [
             s for s in digraph.predecessors(door) if digraph.nodes[s]["tile"] != KEY
         ]
+        
         predecessor_keys = [
             s for s in digraph.predecessors(door) if digraph.nodes[s]["tile"] == KEY
         ]
 
         if len(predecessor_steps) > 0:
-            digraph.add_node(intermediary_steps, tile=DOOR_REACH, ttc=0)  # Reached door
-            digraph.add_edge(intermediary_steps, door, edge_type="AND")
+            digraph.add_node(intermediary_steps, tile=DOOR_REACH, ttc=1, asset_id=door, step_type=OR)  # Reached door
+            digraph.add_edge(intermediary_steps, door, edge_type=AND)
 
         for tile in predecessor_steps:
             digraph.remove_edge(tile, door)
             assert tile in digraph.nodes and intermediary_steps in digraph.nodes
-            digraph.add_edge(tile, intermediary_steps, edge_type="OR")
+            digraph.add_edge(tile, intermediary_steps, edge_type=OR)
 
         intermediary_steps += 1
 
         #  Keys
         if len(predecessor_keys) > 0:
-            digraph.add_node(intermediary_steps, tile=KEY_GET, ttc=0)  # Has key(s)
-            digraph.add_edge(intermediary_steps, door, edge_type="AND")
+            digraph.add_node(intermediary_steps, tile=KEY_GET, ttc=0, step_type=OR, asset_id=door)  # Has key(s)
+            digraph.add_edge(intermediary_steps, door, edge_type=AND)
 
         for key in predecessor_keys:
             edge_type = digraph.edges[key, door]["edge_type"]
@@ -262,6 +268,7 @@ def add_intermediary_door_steps(digraph: nx.DiGraph, node_index: int):
             digraph.add_edge(key, intermediary_steps, edge_type=edge_type)
 
         intermediary_steps += 1
+        door_id += 1
 
     return digraph, intermediary_steps
 
@@ -270,8 +277,8 @@ def add_intermediary_defense_steps(digraph: nx.DiGraph, node_index: int):
     defenses = [n for n, d in digraph.nodes(data=True) if d["tile"] == DEFENSE]
     intermediary_steps = node_index
     for defense in defenses:
-        digraph.add_node(intermediary_steps, tile=DEFENSE_ENABLE)
-        digraph.add_edge(intermediary_steps, defense, edge_type="AND")
+        digraph.add_node(intermediary_steps, tile=DEFENSE_ENABLE, asset_id=defense, step_type=DEFENSE_STEP, ttc=0)
+        digraph.add_edge(intermediary_steps, defense, edge_type=AND)
         intermediary_steps += 1
 
     return digraph, intermediary_steps
@@ -365,8 +372,8 @@ def combine_nodes(
         new_step += 1
 
     # Add new nodes and edges
-    digraph.add_nodes_from([(n, dict(ttc=ttc)) for n, ttc in new_nodes], tile=FLOOR)
-    digraph.add_edges_from(new_edges, edge_type="OR")
+    digraph.add_nodes_from([(n, dict(ttc=ttc)) for n, ttc in new_nodes], tile=FLOOR, step_type=OR)
+    digraph.add_edges_from(new_edges, edge_type=OR)
 
     # Remove old nodes
     for node in nodes_to_remove:
@@ -414,6 +421,13 @@ def generate_graph_from(game_board, key_door_mapping, door_logic):
     digraph, index = squash_floors(digraph, index)
     return digraph
 
+def write_graph(graph, outfile):
+    to_write = nx.node_link_data(graph)
+    json.dump(to_write, outfile, indent=2)
+
+def save_graph_img(graph, filename):
+    render_graph(graph, width=300, height=300, filename=filename)
+    plt.close()
 
 def main():
 
@@ -432,6 +446,11 @@ def main():
     digraph, index = squash_floors(digraph, index)
 
     show_graph(digraph)
+
+    save_graph_img(digraph, filename="graph.pdf")
+
+    with open("maze_graph.json", "w", encoding="utf8") as f:
+        write_graph(digraph, f)
 
     # img = pygame.image.fromstring(draw_graph(digraph), [500, 500], "RGB")
     pass
