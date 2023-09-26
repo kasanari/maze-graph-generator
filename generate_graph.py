@@ -6,6 +6,7 @@ from constants import *
 from utils import load_game_board
 import matplotlib.pyplot as plt
 import json
+from agraphlib import GraphColors, EDGE_STYLES, STEP
 
 DEBUG = False
 
@@ -29,12 +30,12 @@ def render_graph(graph: nx.Graph, width=500, height=500, filename=None):
     fig = plt.figure(figsize=(width // dpi, height // dpi), dpi=dpi)
 
     nx.draw_networkx_nodes(
-        graph, pos=pos, node_color=node_colors, edgecolors="black", node_size=100
+        graph, pos=pos, node_color=node_colors, edgecolors=GraphColors.EDGE.value, node_size=100
     )
     nx.draw_networkx_edges(
-        graph, edgelist=and_edges, pos=pos, edge_color="black", style="dashed"
+        graph, edgelist=and_edges, pos=pos, edge_color=GraphColors.EDGE.value, style=EDGE_STYLES[STEP.AND]
     )
-    nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color="black")
+    nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color=GraphColors.EDGE.value)
 
     labels = nx.get_node_attributes(graph, "ttc")
 
