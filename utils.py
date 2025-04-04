@@ -1,7 +1,7 @@
 import numpy as np
-from typing import List
 from constants import *
 import json
+
 
 def render_to_string(game_size, game_board, ascii_mappings):
     render = ""
@@ -11,16 +11,20 @@ def render_to_string(game_size, game_board, ascii_mappings):
         render += str(row)
         for column in range(game_size):
             render += ascii_mappings[game_board[row][column]]
-        render += f"\n"
+        render += "\n"
     return render
+
 
 def render_for_saving(game_size, game_board):
     render = ""
     for row in range(game_size):
-        render += " ".join([str(game_board[row][column]) for column in range(game_size)])
+        render += " ".join(
+            [str(game_board[row][column]) for column in range(game_size)]
+        )
         render += "\n"
 
     return render
+
 
 def load_from_string(string: str):
     lines = [line.strip() for line in string.strip().split("\n")]
@@ -47,5 +51,5 @@ def load_game_board():
             tuple([int(i) for i in door.split(" ")]): logic["logic"][door]
             for door in logic["logic"]
         }
-    
+
     return game_board, key_door_mapping, door_logic

@@ -4,6 +4,7 @@ import pygame as pg
 from constants import *
 from pygame.font import Font
 
+
 def load_image(fullname, colorkey=None, scale=1):
     background = pg.image.load(sprite_mappings[FLOOR])
     image = pg.image.load(fullname)
@@ -20,8 +21,9 @@ def load_image(fullname, colorkey=None, scale=1):
         image.set_colorkey(colorkey, pg.RLEACCEL)
 
     background.blit(image, (0, 0))
-    
+
     return background, background.get_rect()
+
 
 class Tile(Sprite):
     def __init__(self, x, y, kind):
@@ -39,6 +41,7 @@ class Tile(Sprite):
         self.image, _ = load_image(sprite_mappings[kind])
         self.update()
 
+
 class NumberTile(Sprite):
     def __init__(self, x, y, number, font: Font) -> None:
         Sprite.__init__(self)
@@ -50,7 +53,9 @@ class NumberTile(Sprite):
         text = str(number)
         number = font.render(text, True, pg.Color("black"))
         width, height = font.size(text)
-        self.image.blit(number, (tilesize//2 - width//2, tilesize//2 - height//2))
+        self.image.blit(
+            number, (tilesize // 2 - width // 2, tilesize // 2 - height // 2)
+        )
         self.rect = Rect((x, y), (32, 32))
 
     def update(self):

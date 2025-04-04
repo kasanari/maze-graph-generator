@@ -23,19 +23,27 @@ def render_graph(graph: nx.Graph, width=500, height=500, filename=None):
     and_edges = [
         edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == AND
     ]
-    or_edges = [
-        edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == OR
-    ]
+    or_edges = [edge for edge in graph.edges() if graph.edges[edge]["edge_type"] == OR]
 
     fig = plt.figure(figsize=(width // dpi, height // dpi), dpi=dpi)
 
     nx.draw_networkx_nodes(
-        graph, pos=pos, node_color=node_colors, edgecolors=GraphColors.EDGE.value, node_size=100
+        graph,
+        pos=pos,
+        node_color=node_colors,
+        edgecolors=GraphColors.EDGE.value,
+        node_size=100,
     )
     nx.draw_networkx_edges(
-        graph, edgelist=and_edges, pos=pos, edge_color=GraphColors.EDGE.value, style=EDGE_STYLES[STEP.AND]
+        graph,
+        edgelist=and_edges,
+        pos=pos,
+        edge_color=GraphColors.EDGE.value,
+        style=EDGE_STYLES[STEP.AND],
     )
-    nx.draw_networkx_edges(graph, edgelist=or_edges, pos=pos, edge_color=GraphColors.EDGE.value)
+    nx.draw_networkx_edges(
+        graph, edgelist=or_edges, pos=pos, edge_color=GraphColors.EDGE.value
+    )
 
     labels = nx.get_node_attributes(graph, "ttc")
 
@@ -63,7 +71,6 @@ def show_graph(graph: nx.Graph):
 
 
 def get_surrounding_tiles(game_board, tile_x, tile_y):
-
     coordinates = [
         (tile_x - 1, tile_y),
         (tile_x + 1, tile_y),
@@ -84,17 +91,20 @@ def get_surrounding_tiles(game_board, tile_x, tile_y):
 
 
 def generate_graph(game_board):
-
     graph = nx.Graph()
-    for (row, col) in product(range(game_board.shape[0]), range(game_board.shape[1])):
-
+    for row, col in product(range(game_board.shape[0]), range(game_board.shape[1])):
         tile = int(game_board[row][col])
 
         if tile == WALL:
             continue
 
         surrounding_tiles = get_surrounding_tiles(game_board, row, col)
-        graph.add_node((row, col), tile=tile, ttc=0 if tile in (DOOR,) else 1, step_type=AND if tile == DOOR else OR)
+        graph.add_node(
+            (row, col),
+            tile=tile,
+            ttc=0 if tile in (DOOR,) else 1,
+            step_type=AND if tile == DOOR else OR,
+        )
         for neighbour, tile_type in surrounding_tiles:
             if tile_type != WALL:
                 graph.add_edge((row, col), neighbour, edge_type=OR)
@@ -122,8 +132,10 @@ def generate_graph(game_board):
 
     return second_graph
 
+
 def is_dead_end(graph: nx.Graph, node: int):
     return graph.degree(node) == 1 and graph.nodes[node]["tile"] == FLOOR
+
 
 def generate_digraph(game_board, mappings, door_logic):
     graph = generate_graph(game_board)
@@ -152,7 +164,13 @@ def generate_digraph(game_board, mappings, door_logic):
             for i in range(len(path) - 1):
                 if graph.nodes[path[i]]["tile"] == FLAG:
                     break
-                digraph.add_edge(path[i], path[i + 1], edge_type=AND if graph.nodes[path[i+1]]["tile"] == DEFENSE else OR)
+                digraph.add_edge(
+                    path[i],
+                    path[i + 1],
+                    edge_type=AND
+                    if graph.nodes[path[i + 1]]["tile"] == DEFENSE
+                    else OR,
+                )
 
     return digraph
 
@@ -217,7 +235,6 @@ def generate_digraph(game_board, mappings, door_logic):
 
 
 def connect_keys_and_doors(graph, mappings, logic):
-
     for key, door in mappings:
         key_node = list(
             (n for n, d in graph.nodes(data=True) if d["coordinates"] == key)
@@ -237,17 +254,18 @@ def add_intermediary_door_steps(digraph: nx.DiGraph, node_index: int):
     door_id = 0
 
     for door in doors:
-
         predecessor_steps = [
             s for s in digraph.predecessors(door) if digraph.nodes[s]["tile"] != KEY
         ]
-        
+
         predecessor_keys = [
             s for s in digraph.predecessors(door) if digraph.nodes[s]["tile"] == KEY
         ]
 
         if len(predecessor_steps) > 0:
-            digraph.add_node(intermediary_steps, tile=DOOR_REACH, ttc=1, asset_id=door, step_type=OR)  # Reached door
+            digraph.add_node(
+                intermediary_steps, tile=DOOR_REACH, ttc=1, asset_id=door, step_type=OR
+            )  # Reached door
             digraph.add_edge(intermediary_steps, door, edge_type=AND)
 
         for tile in predecessor_steps:
@@ -259,7 +277,9 @@ def add_intermediary_door_steps(digraph: nx.DiGraph, node_index: int):
 
         #  Keys
         if len(predecessor_keys) > 0:
-            digraph.add_node(intermediary_steps, tile=KEY_GET, ttc=0, step_type=OR, asset_id=door)  # Has key(s)
+            digraph.add_node(
+                intermediary_steps, tile=KEY_GET, ttc=0, step_type=OR, asset_id=door
+            )  # Has key(s)
             digraph.add_edge(intermediary_steps, door, edge_type=AND)
 
         for key in predecessor_keys:
@@ -278,7 +298,13 @@ def add_intermediary_defense_steps(digraph: nx.DiGraph, node_index: int):
     defenses = [n for n, d in digraph.nodes(data=True) if d["tile"] == DEFENSE]
     intermediary_steps = node_index
     for defense in defenses:
-        digraph.add_node(intermediary_steps, tile=DEFENSE_ENABLE, asset_id=defense, step_type=DEFENSE_STEP, ttc=0)
+        digraph.add_node(
+            intermediary_steps,
+            tile=DEFENSE_ENABLE,
+            asset_id=defense,
+            step_type=DEFENSE_STEP,
+            ttc=0,
+        )
         digraph.add_edge(intermediary_steps, defense, edge_type=AND)
         intermediary_steps += 1
 
@@ -304,11 +330,14 @@ def has_only_floors_as_children(digraph: nx.DiGraph, node: int):
 def has_a_floor_as_parent(digraph: nx.DiGraph, node: int):
     return num_floor_parents(digraph, node) > 0
 
+
 def is_branchpoint(digraph: nx.DiGraph, node: int):
     return num_floor_children(digraph, node) > 1
 
+
 def is_mergepoint(digraph: nx.DiGraph, node: int):
     return num_floor_parents(digraph, node) > 1
+
 
 def create_cluster(digraph: nx.DiGraph, start_node, end_nodes):
     visited_nodes = set()
@@ -326,8 +355,10 @@ def create_cluster(digraph: nx.DiGraph, start_node, end_nodes):
 
     return cluster
 
+
 def generate_clusters(digraph: nx.DiGraph, start_nodes: Set[int], end_nodes: Set[int]):
     return [create_cluster(digraph, n, end_nodes) for n in start_nodes]
+
 
 def combine_nodes(
     digraph: nx.DiGraph,
@@ -335,7 +366,6 @@ def combine_nodes(
     end_points: Set[int],
     node_index: int,
 ):
-
     clusters = generate_clusters(digraph, starting_points, end_points)
 
     # Move edges from end and start points to a new node
@@ -349,14 +379,13 @@ def combine_nodes(
 
         if not cluster_end_points or not cluster_starting_points or len(cluster) == 1:
             continue
-        
+
         assert new_step not in digraph.nodes
         new_nodes.add((new_step, len(cluster)))
         nodes_to_remove.update(cluster)
 
         children = [
-            list(digraph.successors(end_point))
-            for end_point in cluster_end_points
+            list(digraph.successors(end_point)) for end_point in cluster_end_points
         ]
 
         for child in chain(*children):
@@ -373,7 +402,9 @@ def combine_nodes(
         new_step += 1
 
     # Add new nodes and edges
-    digraph.add_nodes_from([(n, dict(ttc=ttc)) for n, ttc in new_nodes], tile=FLOOR, step_type=OR)
+    digraph.add_nodes_from(
+        [(n, dict(ttc=ttc)) for n, ttc in new_nodes], tile=FLOOR, step_type=OR
+    )
     digraph.add_edges_from(new_edges, edge_type=OR)
 
     # Remove old nodes
@@ -384,12 +415,17 @@ def combine_nodes(
 
 
 def squash_floors(digraph: nx.DiGraph, node_index: int):
-
     floors = {n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR}
 
     # First pass
     starting_points = {n for n in floors if num_floor_parents(digraph, n) == 0}
-    end_points = {n for n in floors if digraph.out_degree(n) == 0 or num_non_floor_children(digraph, n) > 0 or any(is_branchpoint(digraph, child) for child in digraph.successors(n))}
+    end_points = {
+        n
+        for n in floors
+        if digraph.out_degree(n) == 0
+        or num_non_floor_children(digraph, n) > 0
+        or any(is_branchpoint(digraph, child) for child in digraph.successors(n))
+    }
 
     # filter out floors that are already squashed
     already_squashed = {n for n in floors if n in starting_points and n in end_points}
@@ -397,7 +433,7 @@ def squash_floors(digraph: nx.DiGraph, node_index: int):
     end_points = end_points - already_squashed
 
     node_index = combine_nodes(digraph, starting_points, end_points, node_index)
-    
+
     # Second pass
     # floors = {n for n, d in digraph.nodes(data=True) if d["tile"] == FLOOR}
     # starting_points = {n for n in floors if any(is_branchpoint(digraph, parent) for parent in digraph.predecessors(n))}
@@ -422,16 +458,18 @@ def generate_graph_from(game_board, key_door_mapping, door_logic):
     digraph, index = squash_floors(digraph, index)
     return digraph
 
+
 def write_graph(graph, outfile):
     to_write = nx.node_link_data(graph)
     json.dump(to_write, outfile, indent=2)
+
 
 def save_graph_img(graph, filename):
     render_graph(graph, width=300, height=300, filename=filename)
     plt.close()
 
-def main():
 
+def main():
     game_board, key_door_mapping, door_logic = load_game_board()
 
     graph = generate_graph(game_board)
